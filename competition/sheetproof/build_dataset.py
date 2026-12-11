@@ -49,8 +49,8 @@ def main() -> None:
     mix = collections.Counter((t.family, t.bucket) for t in tasks)
     kinds = collections.Counter(b.mutation for t in tasks for b in t.bugs)
     logger.info(f"wrote {len(tasks)} tasks to {args.out}")
-    logger.info("family x bucket:", dict(sorted(mix.items())))
-    logger.info("mutations:", dict(kinds.most_common()))
+    logger.info("family x bucket: %s", dict(sorted(mix.items())))
+    logger.info("mutations: %s", dict(kinds.most_common()))
 
 
 if __name__ == "__main__":

@@ -128,8 +128,20 @@ def main() -> None:
 
     args.out.mkdir(parents=True, exist_ok=True)
     started = time.time()
+    rows = []
     with ThreadPoolExecutor(args.workers) as pool:
-        rows = list(pool.map(run, tasks))
+        for row in pool.map(run, tasks):
+            rows.append(row)
+            if len(rows) % 10 == 0 or len(rows) == len(tasks):
+                done = [r["verdict"]["strict"] for r in rows]
+                logger.info(
+                    "%d/%d done, strict so far %.3f, api errors %d, %.0fs",
+                    len(rows),
+                    len(tasks),
+                    sum(done) / len(done),
+                    sum(bool(r["api_error"]) for r in rows),
+                    time.time() - started,
+                )
     with (args.out / "replies.jsonl").open("w") as f:
         for r in rows:
             f.write(json.dumps(r) + "\n")
