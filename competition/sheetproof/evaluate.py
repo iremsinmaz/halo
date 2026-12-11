@@ -82,7 +82,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--seed", type=int, default=0, help="sampling seed; the tasks themselves are frozen in --data")
     ap.add_argument("--temperature", type=float, default=0.0)
-    ap.add_argument("--max-tokens", type=int, default=4096)
+    ap.add_argument("--max-tokens", type=int, default=16384)
     ap.add_argument(
         "--extra-body", default="{}", help='JSON merged into each request, e.g. \'{"reasoning_effort": "low"}\''
     )

@@ -18,8 +18,33 @@ from sheetproof.templates import BUILDERS, GoldenWorkbook
 
 HIDDEN_TESTS = 8
 COMPLAINT_LEVELS = ("located", "symptom", "none")
+COMPLAINT_WEIGHTS = (15, 35, 50)
+BUCKETS = ("single", "chain", "latent", "multi")
+LATENT_VISIBLE_TRIES = 300
 _FLIPS = {"<": "<=", "<=": "<", ">": ">=", ">=": ">"}
 _SWAPS = {"SUM": "AVERAGE", "AVERAGE": "SUM", "MIN": "MAX", "MAX": "MIN"}
+_OPS = {"+": "-", "-": "+", "*": "/", "/": "*"}
+MUTATIONS = (
+    "range_shift",
+    "ref_shift",
+    "func_swap",
+    "cmp_boundary",
+    "if_swap",
+    "lookup_col",
+    "op_swap",
+    "round_digits",
+)
+# Order preference when a cell admits several kinds: kinds with many sites per formula get less weight.
+MUTATION_WEIGHTS = {
+    "op_swap": 0.4,
+    "ref_shift": 0.7,
+    "range_shift": 1.0,
+    "func_swap": 1.0,
+    "round_digits": 1.0,
+    "cmp_boundary": 2.0,
+    "if_swap": 2.0,
+    "lookup_col": 2.0,
+}
 
 
 @dataclass
@@ -84,7 +109,7 @@ def _mutants(formula: str, sheet: str, cells: dict, rng: random.Random) -> list[
     original = "=" + unparse(base)
     out, seen = [], set()
     for i in range(len(list(walk(base)))):
-        for kind in ("range_shift", "ref_shift", "func_swap", "cmp_boundary", "if_swap", "lookup_col"):
+        for kind in MUTATIONS:
             n_variants = len(_apply(kind, list(walk(copy.deepcopy(base)))[i], sheet, cells))
             for j in range(n_variants):
                 tree = copy.deepcopy(base)
@@ -92,20 +117,14 @@ def _mutants(formula: str, sheet: str, cells: dict, rng: random.Random) -> list[
                 if text != original and text not in seen:
                     seen.add(text)
                     out.append((kind, text))
-    # Interleave kinds in a random order so that ref_shift, which has the most variants, does not dominate.
     by_kind: dict[str, list[str]] = {}
     for kind, text in out:
         by_kind.setdefault(kind, []).append(text)
-    kinds = list(by_kind)
-    rng.shuffle(kinds)
+    # Weighted random order (Efraimidis-Spirakis keys).
+    kinds = sorted(by_kind, key=lambda k: rng.random() ** (1 / MUTATION_WEIGHTS[k]), reverse=True)
     for texts in by_kind.values():
         rng.shuffle(texts)
-    interleaved = []
-    while any(by_kind.values()):
-        for kind in kinds:
-            if by_kind[kind]:
-                interleaved.append((kind, by_kind[kind].pop()))
-    return interleaved
+    return [(kind, text) for kind in kinds for text in by_kind[kind]]
 
 
 def _apply(kind: str, node, sheet: str, cells: dict):
@@ -172,6 +191,22 @@ def _apply(kind: str, node, sheet: str, cells: dict):
             node.args[1], node.args[2] = node.args[2], node.args[1]
 
         return [edit(f)]
+    if kind == "op_swap" and isinstance(node, Binary) and node.op in _OPS:
+
+        def f():
+            node.op = _OPS[node.op]
+
+        return [edit(f)]
+    if kind == "round_digits" and isinstance(node, Call) and node.name == "ROUND" and isinstance(node.args[1], Num):
+        out = []
+        for digits in (node.args[1].value - 1, node.args[1].value + 1):
+            if 0 <= digits <= 4:
+
+                def f(digits=digits):
+                    node.args[1] = Num(float(digits))
+
+                out.append(edit(f))
+        return out
     if kind == "lookup_col" and isinstance(node, Call) and node.name == "VLOOKUP" and isinstance(node.args[2], Num):
         table = node.args[1]
         width = abs(table.end.col - table.start.col) + 1
@@ -296,6 +331,71 @@ def _plant(
     return bugs if len(bugs) == n_bugs else None
 
 
+def _latent_visible(gw: GoldenWorkbook, buggy: dict, rng: random.Random) -> dict | None:
+    """Visible inputs on which the buggy workbook shows exactly the golden values, or None if none is found.
+
+    Zeros are drawn more often than in hidden sets, since an empty cell is what most often hides a wrong range.
+    """
+    cells = formula_cells(gw.cells)
+    for _ in range(LATENT_VISIBLE_TRIES):
+        inputs = _sample_inputs(gw, rng)
+        for (s, c), spec in gw.inputs.items():
+            if spec.kind == "int" and spec.low == 0 and rng.random() < 0.25:
+                inputs[key(s, c)] = 0
+        got, want = evaluate(with_inputs(buggy, inputs)), evaluate(with_inputs(gw.cells, inputs))
+        if _values_ok(got, cells) and not _differs(got, want, cells):
+            return inputs
+    return None
+
+
+def _equivalent_forms(formula: str) -> list[str]:
+    """Rewrites of a formula that compute the same value: commuted + or *, or a short SUM spelled out."""
+    out = []
+    base = parse(formula)
+    for i, node in enumerate(walk(base)):
+        if isinstance(node, Binary) and node.op in ("+", "*"):
+            tree = copy.deepcopy(base)
+            n = list(walk(tree))[i]
+            n.left, n.right = n.right, n.left
+            out.append("=" + unparse(tree))
+        if (
+            i == 0
+            and isinstance(node, Call)
+            and node.name == "SUM"
+            and len(node.args) == 1
+            and isinstance(node.args[0], Ref)
+            and 2 <= len(node.args[0].cells()) <= 6
+        ):
+            prefix = f"{node.args[0].sheet}!" if node.args[0].sheet else ""
+            out.append("=" + "+".join(prefix + c for c in node.args[0].cells()))
+    return [f for f in out if f != formula]
+
+
+def _add_decoys(gw: GoldenWorkbook, bug_cells: set[str], input_sets: list[dict], rng: random.Random) -> list[str]:
+    """Rewrite up to two clean formula cells into an unusual but equivalent form; returns the cells changed.
+
+    A decoy is part of the golden workbook: editing it back is behaviour-preserving, so it costs Strict+Minimal only.
+    """
+    clean = [k for k in formula_cells(gw.cells) if k not in bug_cells]
+    changed = []
+    for k in rng.sample(clean, len(clean)):
+        if len(changed) == rng.choice((1, 2)):
+            break
+        sheet, cell = split_key(k)
+        forms = _equivalent_forms(gw.cells[sheet][cell])
+        if not forms:
+            continue
+        trial = copy.deepcopy(gw.cells)
+        trial[sheet][cell] = rng.choice(forms)
+        if all(
+            not _differs(evaluate(with_inputs(trial, inp)), evaluate(with_inputs(gw.cells, inp)), [k])
+            for inp in input_sets
+        ):
+            gw.cells[sheet][cell] = trial[sheet][cell]
+            changed.append(k)
+    return changed
+
+
 def _hash(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
@@ -312,29 +412,43 @@ def generate_task(
 ) -> Task | None:
     """One task, or None when the drawn workbook cannot host the bucket's bugs.
 
-    Buckets: "single" (one bug), "chain" (one bug in a cell other formulas depend on), "multi" (two or three).
+    Buckets: "single" (one bug), "chain" (one bug in a cell other formulas depend on), "latent" (one bug that
+    changes no value on the visible inputs) and "multi" (two to four bugs).
     """
     rng = random.Random(f"sheetproof:{split}:{seed}")
     family = family or rng.choice(sorted(BUILDERS))
     gw = BUILDERS[family](rng, split)
+    canon = canonical_hash(gw)
     visible, hidden = _input_sets(gw, rng)
     cells_all = formula_cells(gw.cells)
     downstream = _downstream(gw.cells)
     if bucket == "chain":
         targets, n_bugs = [k for k in cells_all if downstream[k]], 1
     elif bucket == "multi":
-        targets, n_bugs = cells_all, rng.choice((2, 3))
-    else:
+        targets, n_bugs = cells_all, rng.choice((2, 3, 4))
+    elif bucket in ("single", "latent"):
         targets, n_bugs = cells_all, 1
+    else:
+        raise ValueError(f"unknown bucket {bucket!r}; expected one of {BUCKETS}")
     if len(targets) < n_bugs:
         return None
-    bugs = _plant(gw, n_bugs, [visible, *hidden], rng, targets)
+    # A latent bug must show on some hidden set; the visible set is then drawn so that it shows nowhere.
+    plant_sets = hidden if bucket == "latent" else [visible, *hidden]
+    bugs = _plant(gw, n_bugs, plant_sets, rng, targets)
     if bugs is None:
         return None
     buggy = copy.deepcopy(gw.cells)
     for b in bugs:
         buggy[b.sheet][b.cell] = b.buggy
-    level = level or rng.choice(COMPLAINT_LEVELS)
+    if bucket == "latent":
+        visible = _latent_visible(gw, buggy, rng)
+        if visible is None:
+            return None
+    decoys = _add_decoys(gw, {key(b.sheet, b.cell) for b in bugs}, [visible, *hidden], rng)
+    for k in decoys:
+        sheet, cell = split_key(k)
+        buggy[sheet][cell] = gw.cells[sheet][cell]
+    level = level or rng.choices(COMPLAINT_LEVELS, weights=COMPLAINT_WEIGHTS)[0]
     first = bugs[0]
     if level == "located":
         complaint = f"The {gw.labels[(first.sheet, first.cell)]} looks wrong to me."
@@ -343,7 +457,6 @@ def generate_task(
     else:
         complaint = ""
     golden = {k: gw.cells[split_key(k)[0]][split_key(k)[1]] for k in cells_all}
-    canon = canonical_hash(gw)
     task_hash = _hash([canon, sorted((b.sheet, b.cell, b.buggy) for b in bugs)])
     return Task(
         id=f"{split}-{seed}",

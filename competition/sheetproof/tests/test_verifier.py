@@ -26,7 +26,7 @@ FAMILIES = ["budget", "inventory", "payroll", "sales"]
 
 
 @pytest.mark.parametrize("family", FAMILIES)
-@pytest.mark.parametrize("bucket", ["single", "chain", "multi"])
+@pytest.mark.parametrize("bucket", ["single", "chain", "latent", "multi"])
 def test_golden_patch_passes_strict_and_minimal(family, bucket):
     task = _task(family, bucket)
     v = verify(task, _oracle(task))

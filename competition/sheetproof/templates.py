@@ -12,9 +12,84 @@ from dataclasses import dataclass, field
 
 from sheetproof.formulas import column_letters
 
-REGIONS = ["North", "South", "East", "West", "Central", "Coast", "Valley", "Metro", "Harbor", "Uplands"]
-PEOPLE = ["Ana", "Ben", "Chen", "Dara", "Eli", "Femi", "Gus", "Hana", "Ivo", "Juno", "Kai", "Lena"]
-ITEMS = ["Bolts", "Nuts", "Washers", "Hinges", "Brackets", "Screws", "Rivets", "Clamps", "Springs", "Pins"]
+REGIONS = [
+    "North",
+    "South",
+    "East",
+    "West",
+    "Central",
+    "Coast",
+    "Valley",
+    "Metro",
+    "Harbor",
+    "Uplands",
+    "Lakes",
+    "Delta",
+    "Plains",
+    "Ridge",
+    "Bay",
+    "Forest",
+    "Highlands",
+    "Riverside",
+    "Midtown",
+    "Downtown",
+    "Airport",
+    "Port",
+    "Hills",
+    "Islands",
+]
+PEOPLE = [
+    "Ana",
+    "Ben",
+    "Chen",
+    "Dara",
+    "Eli",
+    "Femi",
+    "Gus",
+    "Hana",
+    "Ivo",
+    "Juno",
+    "Kai",
+    "Lena",
+    "Milo",
+    "Nia",
+    "Omar",
+    "Pia",
+    "Quinn",
+    "Rosa",
+    "Sami",
+    "Tara",
+    "Umut",
+    "Vera",
+    "Wes",
+    "Yara",
+]
+ITEMS = [
+    "Bolts",
+    "Nuts",
+    "Washers",
+    "Hinges",
+    "Brackets",
+    "Screws",
+    "Rivets",
+    "Clamps",
+    "Springs",
+    "Pins",
+    "Anchors",
+    "Gaskets",
+    "Bearings",
+    "Couplers",
+    "Dowels",
+    "Shims",
+    "Spacers",
+    "Studs",
+    "Grommets",
+    "Hooks",
+    "Latches",
+    "Pulleys",
+    "Valves",
+    "Seals",
+]
 PRODUCTS = ["Basic", "Plus", "Pro", "Max", "Lite", "Prime", "Core", "Edge"]
 
 
@@ -64,7 +139,7 @@ def _rows(rng: random.Random, split: str, low: int, high: int) -> int:
 def build_budget(rng: random.Random, split: str) -> GoldenWorkbook:
     sheet = rng.choice(["Budget", "Plan", "Spend"])
     c0, r0 = _origin(rng, split)
-    n, q = _rows(rng, split, 3, 5), rng.randint(3, 4)
+    n, q = _rows(rng, split, 8, 14), rng.randint(3, 4)
     regions = rng.sample(REGIONS, n)
     s: dict[str, object] = {}
     if r0 > 1:
@@ -110,7 +185,7 @@ def build_budget(rng: random.Random, split: str) -> GoldenWorkbook:
 def build_inventory(rng: random.Random, split: str) -> GoldenWorkbook:
     sheet = rng.choice(["Items", "Stock", "Inventory"])
     c0, r0 = _origin(rng, split)
-    n = _rows(rng, split, 3, 6)
+    n = _rows(rng, split, 8, 16)
     names = rng.sample(ITEMS, n)
     cfg = {"A1": "Reorder threshold", "B1": 0}
     s: dict[str, object] = {}
@@ -160,7 +235,7 @@ def build_inventory(rng: random.Random, split: str) -> GoldenWorkbook:
 def build_payroll(rng: random.Random, split: str) -> GoldenWorkbook:
     sheet = rng.choice(["Payroll", "Staff", "Wages"])
     c0, r0 = _origin(rng, split)
-    n = _rows(rng, split, 3, 6)
+    n = _rows(rng, split, 6, 12)
     names = rng.sample(PEOPLE, n)
     cfg = {"A1": "Standard hours", "B1": 0, "A2": "Overtime multiplier", "B2": 0, "A3": "Tax rate", "B3": 0}
     inputs = {
@@ -224,7 +299,7 @@ def build_payroll(rng: random.Random, split: str) -> GoldenWorkbook:
 def build_sales(rng: random.Random, split: str) -> GoldenWorkbook:
     sheet = rng.choice(["Sales", "Orders", "Deals"])
     c0, r0 = _origin(rng, split)
-    n, k = _rows(rng, split, 3, 6), rng.randint(3, 5)
+    n, k = _rows(rng, split, 8, 16), rng.randint(3, 5)
     products = rng.sample(PRODUCTS, k)
     prices: dict[str, object] = {"A1": "Product", "B1": "Price", "C1": "Cost"}
     inputs: dict[tuple[str, str], InputSpec] = {}

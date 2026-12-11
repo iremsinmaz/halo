@@ -1,6 +1,6 @@
 """Write a split of SheetProof tasks to JSONL.
 
-python -m sheetproof.build_dataset --split pilot --single 40 --chain 40 --multi 40 --out /tmp/pilot.jsonl
+python -m sheetproof.build_dataset --split pilot --single 30 --chain 30 --latent 30 --multi 30 --out /tmp/pilot.jsonl
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ def main() -> None:
     ap.add_argument("--split", required=True, choices=["train", "validation", "eval", "pilot"])
     ap.add_argument("--single", type=int, default=0)
     ap.add_argument("--chain", type=int, default=0)
+    ap.add_argument("--latent", type=int, default=0)
     ap.add_argument("--multi", type=int, default=0)
     ap.add_argument("--start-seed", type=int, default=0)
     ap.add_argument(
@@ -37,7 +38,7 @@ def main() -> None:
     banned = set()
     for path in args.exclude:
         banned.update(json.loads(line)["canonical_hash"] for line in path.open())
-    counts = {"single": args.single, "chain": args.chain, "multi": args.multi}
+    counts = {"single": args.single, "chain": args.chain, "latent": args.latent, "multi": args.multi}
     tasks = generate(args.split, {k: v for k, v in counts.items() if v}, args.start_seed)
     clash = [t.id for t in tasks if t.canonical_hash in banned]
     if clash:

@@ -25,12 +25,12 @@ class Verdict:
     strict_minimal: bool = False
     visible_pass: bool = False
     hidden_pass: bool = False
-    bugs_fixed: int = 0  # bug cells that take their golden value on every input set
+    bugs_fixed: int = 0  # bug cells whose patch, alone in the golden workbook, is right on every input set
     n_bugs: int = 0
     patched: list = field(default_factory=list)
     clean_cell_edits: int = 0  # patched cells that held no bug
     clean_cells_broken: int = 0  # non-bug cells whose value differs from golden on some input set
-    clean_edits_broken: int = 0  # patched non-bug cells whose own formula now gives a wrong value
+    clean_edits_broken: int = 0  # patched non-bug cells whose patch, alone in the golden workbook, is wrong
     precision: float = 0.0
     recall: float = 0.0
     f1: float = 0.0
@@ -130,10 +130,11 @@ def verify(task: dict, reply: str) -> Verdict:
     verdict.hidden_pass = not hidden_wrong
     verdict.strict = not wrong
     verdict.strict_minimal = verdict.strict and patched == bug_cells
-    verdict.bugs_fixed = len(bug_cells - wrong)
+    wrong_alone = _wrong_in_isolation(task, patches)
+    verdict.bugs_fixed = len((patched & bug_cells) - wrong_alone)
     verdict.clean_cell_edits = len(patched - bug_cells)
     verdict.clean_cells_broken = len(wrong - bug_cells)
-    verdict.clean_edits_broken = len((patched - bug_cells) & _wrong_alone(task, patches, bug_cells))
+    verdict.clean_edits_broken = len((patched - bug_cells) & wrong_alone)
     hits = len(patched & bug_cells)
     verdict.precision = hits / len(patched) if patched else 0.0
     verdict.recall = hits / len(bug_cells) if bug_cells else 1.0
@@ -142,24 +143,26 @@ def verify(task: dict, reply: str) -> Verdict:
     return verdict
 
 
-def _wrong_alone(task: dict, patches: list, bug_cells: set[str]) -> set[str]:
-    """Patched non-bug cells that give a wrong value with every bug fixed, so a broken edit is not blamed on a bug
-    left upstream of it."""
-    wb = {s: dict(c) for s, c in task["workbook"].items()}
+def _wrong_in_isolation(task: dict, patches: list) -> set[str]:
+    """Patched cells whose formula, put alone into the golden workbook, gives a wrong value on some input set.
+
+    Judging each patch with everything else golden keeps one bad edit from being blamed on another cell.
+    """
+    golden_wb = {s: dict(c) for s, c in task["workbook"].items()}
     for k, formula in task["golden"].items():
         sheet, cell = split_key(k)
-        wb[sheet][cell] = formula
-    golden_wb = {s: dict(c) for s, c in wb.items()}
-    edits = [p for p in patches if key(p["sheet"], p["cell"]) not in bug_cells]
-    for p in edits:
-        wb[p["sheet"]][p["cell"]] = p["formula"]
+        golden_wb[sheet][cell] = formula
+    input_sets = [{}, *task["hidden_inputs"]]
+    wants = [evaluate(with_inputs(golden_wb, inputs)) for inputs in input_sets]
     out = set()
-    for inputs in [{}, *task["hidden_inputs"]]:
-        got, want = evaluate(with_inputs(wb, inputs)), evaluate(with_inputs(golden_wb, inputs))
-        for p in edits:
-            g, w = got[p["sheet"]][p["cell"]], want[p["sheet"]][p["cell"]]
+    for p in patches:
+        wb = {s: dict(c) for s, c in golden_wb.items()}
+        wb[p["sheet"]][p["cell"]] = p["formula"]
+        for inputs, want in zip(input_sets, wants):  # noqa: B905  -- equal lengths; strict= needs Python 3.10
+            g, w = evaluate(with_inputs(wb, inputs))[p["sheet"]][p["cell"]], want[p["sheet"]][p["cell"]]
             if isinstance(g, SheetError) or not values_equal(g, w):
                 out.add(key(p["sheet"], p["cell"]))
+                break
     return out
 
 
