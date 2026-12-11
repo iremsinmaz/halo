@@ -281,7 +281,8 @@ def _plant(
             single[sheet][cell] = buggy
             ok = True
             alone_differs = combined_differs = False
-            for inp, gold in zip(input_sets, golden_values, strict=True):
+            for i, inp in enumerate(input_sets):
+                gold = golden_values[i]
                 combined = evaluate(with_inputs(trial, inp))
                 alone = evaluate(with_inputs(single, inp))
                 if not (_values_ok(combined, all_cells) and _values_ok(alone, all_cells)):
