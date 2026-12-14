@@ -23,7 +23,9 @@ post-train gpt-oss-20b on the oracle's decisions with Halo; that training did no
 
 ## Result
 
-No base-model or fine-tuned router was scored, so there is no headline pair. On the 40 frozen eval episodes
+Negative result. On the first 10 eval episodes (109 batches, seed 0, greedy), the trained adapter scores 0.606 at B25 against 0.679 for the base Qwen3-4B-Instruct-2507: it returns valid JSON on every batch but notifies no one (critical recall 0.0), so it falls back to pull-only. The base model is invalid on 40% of batches but reaches critical recall 0.54. Across B10/B25/B50/B100 the adapter scores 0.330/0.606/0.624/0.624 and the base 0.339/0.679/0.789/0.817. The likely cause is label imbalance in the SFT data (93% of the 14,464 routing labels are drop, 4% notify), which one epoch at loss 0.08 learned too well; this was not fixed before the deadline.
+
+For reference, on the 40 frozen eval episodes
 (439 agent routing batches), task success at B25, the share of agents finishing by their deadline with 25% of the
 tokens of unbudgeted broadcast (deterministic, CPU only):
 
