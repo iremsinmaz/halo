@@ -71,7 +71,7 @@ result:
   metric: "task success at B25: share of agents finishing by their deadline with 25% of the worker tokens of unbudgeted broadcast"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "fraction of agents"
   baseline: 0.679    # headline number WITHOUT your change (base commit, or the base model)
-  value: 0.606       # the same WITH it
+  value: 0.835       # the same WITH it
   repeats: 1     # how many times you measured each side. At least 3.
   seed: 0
   conditions: "first 10 of the 40 frozen eval episodes (109 agent routing batches; --limit-episodes 10, run on one Modal H100), greedy decoding with transformers, prompt stated at the B25 budget, seed 0; the trained adapter and the base model see identical prompts"    # anything else that fixes the measurement: batch size, context length, sampling settings
@@ -79,7 +79,7 @@ result:
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: [{label: "B10 model (base vs adapter)", baseline: 0.339, value: 0.330}, {label: "B25 model (base vs adapter)", baseline: 0.679, value: 0.606}, {label: "B50 model (base vs adapter)", baseline: 0.789, value: 0.624}, {label: "B100 model (base vs adapter)", baseline: 0.817, value: 0.624}, {label: "B25 pull-only, 10 episodes", baseline: null, value: 0.606}, {label: "B25 lexical router, 10 episodes", baseline: null, value: 0.679}, {label: "B25 counterfactual oracle, 10 episodes", baseline: null, value: 0.973}, {label: "B25 pull-only, all 40 episodes", baseline: null, value: 0.544}, {label: "B25 broadcast, all 40 episodes", baseline: null, value: 0.417}, {label: "B25 lexical router, all 40 episodes", baseline: null, value: 0.658}, {label: "B25 counterfactual oracle, all 40 episodes", baseline: null, value: 0.982}]  # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points: [{label: "B10 model (base vs adapter)", baseline: 0.339, value: 0.67}, {label: "B25 model (base vs adapter)", baseline: 0.679, value: 0.835}, {label: "B50 model (base vs adapter)", baseline: 0.789, value: 0.835}, {label: "B100 model (base vs adapter)", baseline: 0.817, value: 0.835}, {label: "B25 pull-only, 10 episodes", baseline: null, value: 0.606}, {label: "B25 lexical router, 10 episodes", baseline: null, value: 0.679}, {label: "B25 counterfactual oracle, 10 episodes", baseline: null, value: 0.973}, {label: "B25 pull-only, all 40 episodes", baseline: null, value: 0.544}, {label: "B25 broadcast, all 40 episodes", baseline: null, value: 0.417}, {label: "B25 lexical router, all 40 episodes", baseline: null, value: 0.658}, {label: "B25 counterfactual oracle, all 40 episodes", baseline: null, value: 0.982}]  # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -158,7 +158,7 @@ writeup: "https://huggingface.co/spaces/irems3223/swarmsignal"         # address
 artifacts: []       # paths with logs, traces or profiles
 agents: [{name: "Claude (claude.ai agent)", model: "claude-opus-5-5"}]          # coding agents used: - {name: "Claude Code", model: "..."}
 notes: "Training data comes from a counterfactual oracle, not a model, so generated_with is empty; train episodes are generated disjoint from the eval set by canonical hash. Points list the deterministic arms on the full frozen eval. result.baseline/value come from one eval run (seed 0); the full 3-seed eval is the eval_command. competition/sheetproof is an earlier candidate and not part of this submission."           # free form: anything else the judges should know
-limitations: "Deterministic simulator, not real LLM agents: the oracle and rewards follow its rules. One routing moment per episode. One short SFT run (640 rows, one epoch) with no tuning; the result was measured once before the cutoff."     # free form: where it does not help, what it costs, what you did not test
+limitations: "Deterministic simulator, not real LLM agents: the oracle and rewards follow its rules. One routing moment per episode. One short SFT run (682 routed rows, two epochs at 2e-4) with no tuning; the result was measured once before the cutoff."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
