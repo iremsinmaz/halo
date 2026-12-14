@@ -55,8 +55,59 @@ def chat(base_url: str, model: str, messages: list, sampling: dict, api_key: str
     raise AssertionError("unreachable")
 
 
+def _local_generate(model_id: str, prompts: list[list[dict]], max_new_tokens: int, seed: int) -> list[str]:
+    """Greedy generation with transformers; `model_id` is a base model or a PEFT adapter repo or path."""
+    import torch  # noqa: PLC0415 -- optional: only the local backend needs torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer  # noqa: PLC0415
+
+    base_id, adapter = model_id, None
+    try:
+        from peft import PeftConfig  # noqa: PLC0415
+
+        base_id, adapter = PeftConfig.from_pretrained(model_id).base_model_name_or_path, model_id
+    except (ImportError, ValueError, OSError):
+        pass
+    torch.manual_seed(seed)
+    tok = AutoTokenizer.from_pretrained(base_id)
+    tok.padding_side = "left"
+    model = AutoModelForCausalLM.from_pretrained(base_id, torch_dtype=torch.bfloat16, device_map="auto")
+    if adapter:
+        from peft import PeftModel  # noqa: PLC0415
+
+        model = PeftModel.from_pretrained(model, adapter)
+    model.eval()
+    out = []
+    for i in range(0, len(prompts), 8):
+        texts = [tok.apply_chat_template(m, tokenize=False, add_generation_prompt=True) for m in prompts[i : i + 8]]
+        batch = tok(texts, return_tensors="pt", padding=True).to(model.device)
+        with torch.no_grad():
+            gen = model.generate(**batch, max_new_tokens=max_new_tokens, do_sample=False)
+        out += tok.batch_decode(gen[:, batch["input_ids"].shape[1] :], skip_special_tokens=True)
+        logger.info("local model: %d/%d batches", min(i + 8, len(prompts)), len(prompts))
+    return out
+
+
 def _model_decisions(args, episodes: list[Episode]) -> dict:
     """(episode id, agent) -> {"actions", "priority", "error", "usage", "latency"} from the model under test."""
+    if args.hf_model:
+        jobs = [(ep, a) for ep in episodes for a in ep.agents]
+        prompts = [build_messages(ep, a, int(PROMPT_BUDGET * broadcast_tokens(ep))) for ep, a in jobs]
+        started = time.time()
+        replies = _local_generate(args.hf_model, prompts, min(args.max_tokens, 2048), args.seed)
+        per = (time.time() - started) / max(len(jobs), 1)
+        local = {}
+        for (ep, a), reply in zip(jobs, replies):  # noqa: B905 -- equal lengths; strict= needs Python 3.10
+            actions, priority, error = parse_decisions(reply, [p.id for p in ep.posts])
+            local[(ep.id, a.name)] = {
+                "actions": actions,
+                "priority": priority,
+                "error": error,
+                "api_error": False,
+                "usage": {},
+                "latency": per,
+                "reply": reply,
+            }
+        return local
     sampling = {
         "temperature": args.temperature,
         "max_tokens": args.max_tokens,
@@ -182,6 +233,8 @@ def main() -> None:
     ap.add_argument("--arms", default="pull,broadcast,lexical,oracle")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--base-url", default="")
+    ap.add_argument("--hf-model", default="", help="score a transformers model or PEFT adapter, no server")
+    ap.add_argument("--limit-episodes", type=int, default=0)
     ap.add_argument("--model", default="")
     ap.add_argument("--seed", type=int, default=0, help="model sampling seed; episodes come frozen from --data")
     ap.add_argument("--temperature", type=float, default=0.0)
@@ -198,17 +251,19 @@ def main() -> None:
         episodes = generate("pilot", args.generate)
     else:
         raise SystemExit("give --data or --generate")
+    if args.limit_episodes:
+        episodes = episodes[: args.limit_episodes]
     arms = args.arms.split(",")
     model_out = None
     if "model" in arms:
-        if not (args.base_url and args.model):
-            raise SystemExit("the model arm needs --base-url and --model")
+        if not (args.hf_model or (args.base_url and args.model)):
+            raise SystemExit("the model arm needs --hf-model, or --base-url and --model")
         model_out = _model_decisions(args, episodes)
     metrics, rows = evaluate(episodes, arms, model_out)
     metrics["config"] = {
         "episodes": len(episodes),
         "batches": sum(len(e.agents) for e in episodes),
-        "model": args.model,
+        "model": args.hf_model or args.model,
         "seed": args.seed,
         "extra_body": json.loads(args.extra_body),
     }

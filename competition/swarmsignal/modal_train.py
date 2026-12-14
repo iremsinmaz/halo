@@ -24,34 +24,54 @@ app = modal.App("swarmsignal-sft")
 image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")
     .entrypoint([])
-    .env({"PYTHONPATH": "/workspace", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
-          "HF_HOME": "/mnt/halo/hf", "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets", "TMPDIR": "/mnt/halo/tmp",
-          "HALO_DATA_ROOT": "/mnt/halo"})
+    .env(
+        {
+            "PYTHONPATH": "/workspace",
+            "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+            "HF_HOME": "/mnt/halo/hf",
+            "HF_DATASETS_CACHE": "/mnt/halo/hf/datasets",
+            "TMPDIR": "/mnt/halo/tmp",
+            "HALO_DATA_ROOT": "/mnt/halo",
+        }
+    )
     .add_local_file(str(HERE / "data" / "sft_train.jsonl"), "/job/sft_train.jsonl")
     .add_local_file(str(HERE / "configs" / "sft-qwen3-4b-lora.yaml"), "/job/sft.yaml")
 )
 volume = modal.Volume.from_name("halo-runs", create_if_missing=True, version=2)
 
 
-@app.function(image=image, gpu="H100", volumes={"/mnt/halo": volume},
-              secrets=[modal.Secret.from_name("huggingface-secret")], timeout=2 * 3600)
+@app.function(
+    image=image,
+    gpu="H100",
+    volumes={"/mnt/halo": volume},
+    secrets=[modal.Secret.from_name("huggingface-secret")],
+    timeout=2 * 3600,
+)
 def train() -> str:
-    import os
-    import subprocess
+    import os  # noqa: PLC0415 -- runs inside the Halo image only
+    import subprocess  # noqa: PLC0415 -- runs inside the Halo image only
 
-    from huggingface_hub import HfApi
+    from huggingface_hub import HfApi  # noqa: PLC0415 -- runs inside the Halo image only
 
     for sub in ("hf/datasets", "tmp", "checkpoints"):
         (Path("/mnt/halo") / sub).mkdir(parents=True, exist_ok=True)
     api = HfApi(token=os.environ["HF_TOKEN"])
     api.create_repo(DATASET_REPO, repo_type="dataset", private=False, exist_ok=True)
-    api.upload_file(path_or_fileobj="/job/sft_train.jsonl", path_in_repo="train.jsonl", repo_id=DATASET_REPO,
-                    repo_type="dataset")
-    api.upload_file(path_or_fileobj=CARD.format(kind="dataset", what="Rows: router prompt and the counterfactual "
-                                                "oracle's notify/inbox/drop decisions as JSON, from train episodes "
-                                                "disjoint from the eval set.").encode(),
-                    path_in_repo="README.md", repo_id=DATASET_REPO, repo_type="dataset")
-    print("dataset published", flush=True)
+    api.upload_file(
+        path_or_fileobj="/job/sft_train.jsonl", path_in_repo="train.jsonl", repo_id=DATASET_REPO, repo_type="dataset"
+    )
+    api.upload_file(
+        path_or_fileobj=CARD.format(
+            kind="dataset",
+            what="Rows: router prompt and the counterfactual "
+            "oracle's notify/inbox/drop decisions as JSON, from train episodes "
+            "disjoint from the eval set.",
+        ).encode(),
+        path_in_repo="README.md",
+        repo_id=DATASET_REPO,
+        repo_type="dataset",
+    )
+    print("dataset published", flush=True)  # noqa: T201 -- Modal CLI output
     rc = subprocess.run(["python", "scripts/training/sft.py", "/job/sft.yaml"], cwd="/workspace").returncode
     if rc != 0:
         raise RuntimeError(f"sft.py exited {rc}")
@@ -59,13 +79,20 @@ def train() -> str:
     volume.commit()
     api.create_repo(MODEL_REPO, private=False, exist_ok=True)
     api.upload_folder(folder_path=out, repo_id=MODEL_REPO, ignore_patterns=["checkpoint-*", "*.pt", "optimizer*"])
-    api.upload_file(path_or_fileobj=CARD.format(kind="LoRA adapter for Qwen/Qwen3-4B-Instruct-2507", what=(
-        f"Trained with Halo (examples-based config competition/swarmsignal/configs/sft-qwen3-4b-lora.yaml) on "
-        f"https://huggingface.co/datasets/{DATASET_REPO} .")).encode(),
-                    path_in_repo="README.md", repo_id=MODEL_REPO)
+    api.upload_file(
+        path_or_fileobj=CARD.format(
+            kind="LoRA adapter for Qwen/Qwen3-4B-Instruct-2507",
+            what=(
+                f"Trained with Halo (examples-based config competition/swarmsignal/configs/sft-qwen3-4b-lora.yaml) on "
+                f"https://huggingface.co/datasets/{DATASET_REPO} ."
+            ),
+        ).encode(),
+        path_in_repo="README.md",
+        repo_id=MODEL_REPO,
+    )
     return f"https://huggingface.co/{MODEL_REPO}"
 
 
 @app.local_entrypoint()
 def main() -> None:
-    print(train.remote())
+    print(train.remote())  # noqa: T201 -- Modal CLI output
