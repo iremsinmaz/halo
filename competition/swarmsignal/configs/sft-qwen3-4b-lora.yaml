@@ -1,0 +1,48 @@
+# SwarmSignal router SFT: Qwen3-4B-Instruct-2507 LoRA on oracle routing decisions (direct JSON), one H100.
+# Based on examples/sft/qwen3/qwen3-4b-ultrachat-lora.yaml.
+# Launch: PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py <this config>
+
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+
+dataset:
+- irems3223/swarmsignal-sft@train
+conversation_field: messages
+assistant_message_template: "<|im_start|>assistant\n"
+test_size: 0.02
+
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- gate_proj
+- up_proj
+- down_proj
+
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+num_train_epochs: 1.0
+gradient_accumulation_steps: 4
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 3
+seed: 0
+
+max_length: 3072
+packing: true
+
+output_dir: /mnt/halo/checkpoints/swarmsignal-qwen3-4b-lora
+eval_strategy: "no"
+save_strategy: "no"
+save_only_model: true
+
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+dataloader_num_workers: 2
