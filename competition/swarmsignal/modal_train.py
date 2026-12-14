@@ -78,7 +78,14 @@ def train() -> str:
     out = "/mnt/halo/checkpoints/swarmsignal-qwen3-4b-lora"
     volume.commit()
     api.create_repo(MODEL_REPO, private=False, exist_ok=True)
-    api.upload_folder(folder_path=out, repo_id=MODEL_REPO, ignore_patterns=["checkpoint-*", "*.pt", "optimizer*"])
+    last = max(Path(out).glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
+    if not (last / "adapter_config.json").exists():
+        raise RuntimeError(f"no adapter in {last}: {sorted(x.name for x in last.iterdir())}")
+    api.upload_folder(
+        folder_path=str(last),
+        repo_id=MODEL_REPO,
+        ignore_patterns=["*.pt", "optimizer*", "scheduler*", "rng_state*", "trainer_state.json"],
+    )
     api.upload_file(
         path_or_fileobj=CARD.format(
             kind="LoRA adapter for Qwen/Qwen3-4B-Instruct-2507",

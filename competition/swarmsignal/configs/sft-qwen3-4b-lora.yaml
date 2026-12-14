@@ -38,7 +38,7 @@ packing: true
 
 output_dir: /mnt/halo/checkpoints/swarmsignal-qwen3-4b-lora
 eval_strategy: "no"
-save_strategy: "no"
+save_strategy: epoch  # Halo writes weights only in checkpoints; the last one holds the adapter
 save_only_model: true
 
 logging_steps: 1
