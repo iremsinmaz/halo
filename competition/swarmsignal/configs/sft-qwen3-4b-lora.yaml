@@ -36,7 +36,7 @@ seed: 0
 max_length: 3072
 packing: true
 
-output_dir: /mnt/halo/checkpoints/swarmsignal-qwen3-4b-lora
+output_dir: /mnt/halo/checkpoints/swarmsignal-qwen3-4b-lora-v2
 eval_strategy: "no"
 save_strategy: epoch  # Halo writes weights only in checkpoints; the last one holds the adapter
 save_only_model: true

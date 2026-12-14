@@ -75,7 +75,7 @@ def train() -> str:
     rc = subprocess.run(["python", "scripts/training/sft.py", "/job/sft.yaml"], cwd="/workspace").returncode
     if rc != 0:
         raise RuntimeError(f"sft.py exited {rc}")
-    out = "/mnt/halo/checkpoints/swarmsignal-qwen3-4b-lora"
+    out = "/mnt/halo/checkpoints/swarmsignal-qwen3-4b-lora-v2"
     volume.commit()
     api.create_repo(MODEL_REPO, private=False, exist_ok=True)
     last = max(Path(out).glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]))
