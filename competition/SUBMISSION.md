@@ -7,36 +7,49 @@ update this file in the same commit as the manifest, and state no number here th
 
 - Track: ft-gpt-oss
 - Model: openai/gpt-oss-20b
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
+- Best-use tracks: none
 - Team lead: @iremsinmaz
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Branch of the public fork that holds the final code: work
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+SwarmSignal asks which board posts each agent in a team should get pushed now, kept in its inbox or not routed,
+under a token budget. `competition/swarmsignal/` holds a deterministic ProjectDAG environment (a module graph,
+agents with ordered integration steps, deadlines and blockers, and posts with interface changes, superseded
+versions, reposts, internal-only changes, completions and chatter), a budget-enforcing rollout, a counterfactual
+oracle that labels each fact by replaying the agent with it notified, in the inbox or dropped, the pull-only,
+broadcast and lexical baselines, a direct-JSON router prompt with a strict parser, and the eval. The aim was to
+post-train gpt-oss-20b on the oracle's decisions with Halo; that training did not happen before the cutoff.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+No base-model or fine-tuned router was scored, so there is no headline pair. On the 40 frozen eval episodes
+(439 agent routing batches), task success at B25, the share of agents finishing by their deadline with 25% of the
+tokens of unbudgeted broadcast (deterministic, CPU only):
+
+- B25 pull-only: 0.544
+- B25 broadcast: 0.417
+- B25 lexical router: 0.658
+- B25 counterfactual oracle: 0.982
+
+The gap between the lexical router and the oracle is the room a trained router would have.
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+PYTHONPATH=competition python -m swarmsignal.evaluate --data competition/swarmsignal/data/eval.jsonl --arms pull,broadcast,lexical,oracle --out /tmp/swarmsignal-eval
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+Pure Python, no GPU, under a minute. `--arms model` with `--base-url` scores any OpenAI-compatible router.
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+The idea of a personalised For You feed for agents: https://x.com/IshaanGoyal05/status/2130821580427243916
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+A deterministic simulator, not real LLM agents; the oracle follows its rules. One routing moment per episode.
+The model arm and the SFT path are untested end to end, and no checkpoint was trained.
 
 ## Acknowledgment
 

@@ -31,10 +31,10 @@ track: "ft-gpt-oss"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "SwarmSignal: a counterfactual benchmark and oracle for routing team-board posts to agents under a token budget"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "A deterministic ProjectDAG environment where one batch router decides notify, inbox or drop for every board post and agent. Labels come from counterfactual replays of each agent, not topical similarity. No checkpoint was trained before the cutoff; the submission is the environment, oracle, baselines and frozen eval."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "d18283633f241412d888c2d9a3c3858698be38bd"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
+  command: "PYTHONPATH=competition python -m swarmsignal.evaluate --data competition/swarmsignal/data/eval.jsonl --arms pull,broadcast,lexical,oracle --out /tmp/swarmsignal-eval"       # ONE command that reproduces your result
   config: ""        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  minutes: 1     # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,18 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
+  metric: "task success at B25: share of agents finishing by their deadline with 25% of the worker tokens of unbudgeted broadcast"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "fraction of agents"
   baseline: null    # headline number WITHOUT your change (base commit, or the base model)
   value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  repeats: 1     # how many times you measured each side. At least 3.
+  seed: 0
+  conditions: "40 frozen eval episodes, 439 agent routing batches; the environment and non-model arms are deterministic, so repeats give identical numbers; CPU only"    # anything else that fixes the measurement: batch size, context length, sampling settings
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points: [{label: "B25 pull-only", baseline: null, value: 0.544}, {label: "B25 broadcast", baseline: null, value: 0.417}, {label: "B25 lexical router", baseline: null, value: 0.658}, {label: "B25 counterfactual oracle", baseline: null, value: 0.982}]  # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -107,10 +107,10 @@ finetune:
   recipe: ""            # path of the Halo config you trained with
   command: ""           # the training command you ran. Its seed goes in result.seed.
   dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
+  dataset_code: "competition/swarmsignal/generator.py"      # path of the code that generated it
   generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  eval_command: "PYTHONPATH=competition python -m swarmsignal.evaluate --data competition/swarmsignal/data/eval.jsonl --arms model --base-url http://localhost:8000/v1 --model $MODEL --seed $SEED --extra-body '{\"reasoning_effort\": \"low\"}' --out /tmp/swarmsignal-model"      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "competition/swarmsignal/data/eval.jsonl"         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -149,16 +149,16 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on: ["Idea of a personalised For You feed for agents: https://x.com/IshaanGoyal05/status/2130821580427243916"]       # anyone else's published work you reused. You only get credit for what you add on top.
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+agents: [{name: "Claude (claude.ai agent)", model: "claude-opus-5-5"}]          # coding agents used: - {name: "Claude Code", model: "..."}
+notes: "No fine-tuned checkpoint and no base-model router score exist: the base-model pilot and SFT were not run before the cutoff, so result.baseline and result.value are empty and finetune.checkpoint, recipe, command and dataset are blank. Points list the deterministic arms on the frozen eval. competition/sheetproof is an earlier candidate (spreadsheet formula repair) and is not part of this submission."           # free form: anything else the judges should know
+limitations: "Deterministic simulator, not real LLM agents: the oracle and rewards follow its rules. One routing moment per episode, no time evolution. The model arm and the SFT path are untested end to end. Router inference cost is measured only for the model arm."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
