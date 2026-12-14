@@ -44,7 +44,12 @@ def main() -> None:
             messages = build_messages(ep, agent, budget)
             messages.append({"role": "assistant", "content": json.dumps(answer, separators=(",", ":"))})
             rows.append({"episode": ep.id, "agent": agent.name, "messages": messages})
-    random.Random(args.seed).shuffle(rows)
+    # Oracle labels are ~93% drop; keep only rows that carry a notify so the router learns to route.
+    rng = random.Random(args.seed)
+    routed = [r for r in rows if '"action":"notify"' in r["messages"][-1]["content"]]
+    logger.info("%d of %d rows carry a notify", len(routed), len(rows))
+    rows = routed
+    rng.shuffle(rows)
     if args.limit:
         rows = rows[: args.limit]
     args.out.parent.mkdir(parents=True, exist_ok=True)
